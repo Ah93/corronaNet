@@ -1,0 +1,1225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CoronaNet — COVID-19 Spread Simulation</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: #0d1117;
+    color: #e6edf3;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px 16px;
+  }
+
+  h1 {
+    font-size: 1.6rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: #fff;
+    margin-bottom: 4px;
+  }
+
+  .subtitle {
+    font-size: 0.85rem;
+    color: #8b949e;
+    margin-bottom: 24px;
+  }
+
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1fr 280px;
+    gap: 16px;
+    width: 100%;
+    max-width: 1000px;
+  }
+
+  /* ── Graph panel ─────────────────────────────── */
+  .graph-panel {
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 12px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    position: relative;
+  }
+
+  #graph-svg {
+    width: 100%;
+    height: 420px;
+    display: block;
+  }
+
+  /* ── Controls ────────────────────────────────── */
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .btn {
+    padding: 7px 16px;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.82rem;
+    font-weight: 600;
+    transition: opacity 0.15s, transform 0.1s;
+  }
+  .btn:active { transform: scale(0.96); }
+  .btn:disabled { opacity: 0.35; cursor: default; }
+
+  .btn-primary   { background: #238636; color: #fff; }
+  .btn-secondary { background: #21262d; color: #e6edf3; border: 1px solid #30363d; }
+  .btn-danger    { background: #da3633; color: #fff; }
+  .btn-step      { background: #1f6feb; color: #fff; }
+
+  .speed-label {
+    font-size: 0.8rem;
+    color: #8b949e;
+    margin-left: auto;
+  }
+  #speed-range { vertical-align: middle; accent-color: #1f6feb; width: 80px; }
+
+  /* Beta + patient zero controls */
+  .ctrl-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    align-items: center;
+    font-size: 0.8rem;
+    color: #8b949e;
+    padding: 6px 2px 0;
+    border-top: 1px solid #21262d;
+  }
+  .ctrl-row input[type=range] { vertical-align: middle; width: 90px; }
+  #beta-range  { accent-color: #f85149; }
+  #beta-val    { color: #f85149; font-weight: 700; min-width: 34px; display: inline-block; }
+
+
+  /* ── Scenario tabs ───────────────────────────── */
+  .scenario-tabs {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .tab {
+    padding: 6px 13px;
+    border-radius: 20px;
+    border: 1px solid #30363d;
+    background: #21262d;
+    color: #8b949e;
+    cursor: pointer;
+    font-size: 0.78rem;
+    font-weight: 600;
+    transition: all 0.15s;
+  }
+  .tab:hover { border-color: #58a6ff; color: #58a6ff; }
+  .tab.active { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+
+  /* ── Right sidebar ───────────────────────────── */
+  .sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .card {
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 12px;
+    padding: 16px;
+  }
+
+  .card h3 {
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #8b949e;
+    margin-bottom: 12px;
+  }
+
+  /* Stats */
+  .stat-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+    font-size: 0.88rem;
+  }
+  .stat-dot {
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .stat-label { flex: 1; color: #8b949e; }
+  .stat-count { font-weight: 700; font-size: 1rem; }
+  .stat-bar-bg {
+    height: 4px;
+    background: #21262d;
+    border-radius: 2px;
+    margin-bottom: 10px;
+  }
+  .stat-bar { height: 4px; border-radius: 2px; transition: width 0.4s; }
+
+  /* Legend */
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+    font-size: 0.82rem;
+    color: #c9d1d9;
+  }
+  .legend-node {
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    border: 2px solid rgba(255,255,255,0.15);
+  }
+
+  /* ── FIFO Queue card ────────────────────────────── */
+  .queue-dir-row {
+    display: flex; justify-content: space-between;
+    font-size: 0.64rem; font-weight: 700; letter-spacing: 0.07em;
+    color: #484f58; margin-bottom: 7px;
+  }
+  .queue-track {
+    display: flex; flex-wrap: wrap; gap: 5px;
+    min-height: 28px; align-items: center;
+  }
+  .q-chip {
+    padding: 3px 10px; border-radius: 12px;
+    font-size: 0.73rem; font-weight: 700; color: #fff;
+    border: 1.5px solid rgba(255,255,255,0.12);
+    animation: qIn 0.22s ease;
+  }
+  @keyframes qIn {
+    from { opacity:0; transform:translateX(8px); }
+    to   { opacity:1; transform:translateX(0); }
+  }
+  .q-fb { display:flex; justify-content:space-between;
+    font-size:0.62rem; color:#484f58; margin-top:3px; }
+  .q-sep { height:1px; background:#21262d; margin:8px 0; }
+  .q-dq-label { font-size:0.67rem; font-weight:700; color:#8b949e; margin-bottom:4px; }
+  .q-chip-done {
+    padding: 3px 10px; border-radius: 12px;
+    font-size: 0.73rem; font-weight: 700; color: #fff;
+    border: 1.5px solid rgba(255,255,255,0.08);
+    opacity: 0.38; text-decoration: line-through;
+  }
+  .q-idle { font-size:0.75rem; color:#484f58; font-style:italic; }
+
+  /* Wave log */
+  #wave-log {
+    max-height: 200px;
+    overflow-y: auto;
+    font-size: 0.78rem;
+    color: #8b949e;
+    scrollbar-width: thin;
+    scrollbar-color: #30363d transparent;
+  }
+  .wave-entry {
+    padding: 5px 8px;
+    border-radius: 5px;
+    margin-bottom: 4px;
+    border-left: 3px solid;
+    animation: fadeSlide 0.3s ease;
+  }
+  @keyframes fadeSlide {
+    from { opacity: 0; transform: translateX(-6px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+  .wave-entry .wave-num { font-weight: 700; color: #e6edf3; }
+
+  /* Conclusion banner */
+  #conclusion {
+    display: none;
+    background: #0d2a1a;
+    border: 1px solid #2ea043;
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 0.82rem;
+    color: #3fb950;
+    line-height: 1.5;
+  }
+
+  /* ── Contained overlay ──────────────────────────── */
+  #contained-overlay {
+    display: none;
+    position: absolute;
+    inset: 0;
+    background: rgba(13,17,23,0.82);
+    border-radius: 10px;
+    z-index: 20;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    animation: coFadeIn 0.45s ease forwards;
+  }
+  #contained-overlay.hiding {
+    animation: coFadeOut 0.6s ease forwards;
+  }
+  @keyframes coFadeIn  { from{opacity:0;transform:scale(0.94)} to{opacity:1;transform:scale(1)} }
+  @keyframes coFadeOut { from{opacity:1;transform:scale(1)}    to{opacity:0;transform:scale(1.03)} }
+
+  .co-rings {
+    position: relative; width: 90px; height: 90px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .co-ring {
+    position: absolute; border-radius: 50%;
+    border: 2px solid #2ea043; opacity: 0;
+    animation: coRing 2s ease-out infinite;
+  }
+  .co-ring:nth-child(1) { width:90px;  height:90px;  animation-delay: 0s;    }
+  .co-ring:nth-child(2) { width:120px; height:120px; animation-delay: 0.5s;  }
+  .co-ring:nth-child(3) { width:150px; height:150px; animation-delay: 1s;    }
+  @keyframes coRing {
+    0%   { transform:scale(0.5); opacity:0.8; }
+    100% { transform:scale(1);   opacity:0;   }
+  }
+  .co-icon {
+    width: 60px; height: 60px; border-radius: 50%;
+    background: #0d2a1a; border: 2.5px solid #2ea043;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 28px; z-index: 1;
+    animation: coIconPop 0.5s 0.2s cubic-bezier(.175,.885,.32,1.275) both;
+  }
+  @keyframes coIconPop {
+    from { transform:scale(0); }
+    to   { transform:scale(1); }
+  }
+  .co-title {
+    font-size: 1.25rem; font-weight: 800; color: #3fb950;
+    letter-spacing: 0.06em; text-transform: uppercase;
+    animation: coSlideUp 0.4s 0.3s ease both;
+  }
+  .co-sub {
+    font-size: 0.82rem; color: #8b949e;
+    animation: coSlideUp 0.4s 0.45s ease both;
+  }
+  @keyframes coSlideUp {
+    from { opacity:0; transform:translateY(10px); }
+    to   { opacity:1; transform:translateY(0); }
+  }
+
+  /* Final conclusion (scenario 4 only) */
+  #final-conclusion {
+    display: none;
+    background: #111820;
+    border: 1px solid #1f6feb;
+    border-radius: 8px;
+    padding: 12px 14px;
+    font-size: 0.82rem;
+    color: #c9d1d9;
+    line-height: 1.7;
+  }
+  #final-conclusion .fc-title {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #58a6ff;
+    margin-bottom: 8px;
+  }
+  #final-conclusion ol {
+    margin: 0;
+    padding-left: 18px;
+  }
+  #final-conclusion li { margin-bottom: 4px; }
+  #final-conclusion strong { color: #e6edf3; }
+
+  /* SVG styles (injected via JS) */
+  .node-circle {
+    transition: fill 0.35s, r 0.2s;
+    filter: drop-shadow(0 0 6px rgba(0,0,0,0.4));
+  }
+  .node-label {
+    font-size: 11px;
+    font-family: 'Segoe UI', sans-serif;
+    font-weight: 600;
+    fill: #fff;
+    text-anchor: middle;
+    dominant-baseline: central;
+    pointer-events: none;
+    user-select: none;
+  }
+  .node-name {
+    font-size: 11px;
+    font-family: 'Segoe UI', sans-serif;
+    font-weight: 700;
+    fill: #c9d1d9;
+    text-anchor: middle;
+    pointer-events: none;
+    user-select: none;
+  }
+  .edge-line {
+    stroke: #30363d;
+    stroke-width: 2;
+    transition: stroke 0.4s;
+  }
+  .edge-line.active { stroke: #f85149; stroke-width: 3; }
+
+  /* Pulse animation for infected */
+  @keyframes pulse {
+    0%   { r: 22; opacity: 0.6; }
+    100% { r: 34; opacity: 0; }
+  }
+  .pulse-ring { animation: pulse 1.2s ease-out infinite; }
+
+  /* Vaccinate picker */
+  #vacc-picker, #pair-picker {
+    display: none;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .vacc-btn {
+    padding: 4px 10px;
+    border-radius: 14px;
+    border: 1px solid #30363d;
+    background: #21262d;
+    color: #c9d1d9;
+    cursor: pointer;
+    font-size: 0.75rem;
+    font-weight: 600;
+    transition: all 0.15s;
+  }
+  .vacc-btn:hover { border-color: #9c5bda; color: #9c5bda; }
+  .vacc-btn.selected { background: #6e40c9; border-color: #9c5bda; color: #fff; }
+
+  /* Pair picker label */
+  .picker-label {
+    width: 100%;
+    font-size: 0.72rem;
+    color: #8b949e;
+    margin-bottom: 2px;
+  }
+
+  /* Pair rankings table */
+  .pair-table { width: 100%; border-collapse: collapse; font-size: 0.75rem; }
+  .pair-table th {
+    text-align: left; color: #8b949e; font-weight: 600;
+    padding: 3px 4px; border-bottom: 1px solid #21262d;
+  }
+  .pair-table td { padding: 4px 4px; color: #c9d1d9; }
+  .pair-table tr.best-row td { color: #3fb950; font-weight: 700; }
+  .pair-table tr:not(.best-row):hover td { background: #21262d; cursor: pointer; }
+  .pair-table .badge {
+    display: inline-block; padding: 1px 6px; border-radius: 8px;
+    font-size: 0.68rem; font-weight: 700; margin-left: 4px;
+    background: #0d2a1a; color: #3fb950; border: 1px solid #2ea043;
+  }
+
+  @media (max-width: 720px) {
+    .main-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<h1>CoronaNet</h1>
+<p class="subtitle">BFS-based SIR Epidemic Simulation &nbsp;|&nbsp; 8-Person Friend Group</p>
+
+<div class="main-grid">
+
+  <!-- Left: graph + controls -->
+  <div class="graph-panel">
+    <!-- Scenario tabs -->
+    <div class="scenario-tabs">
+      <div class="tab active" data-scenario="none">1 · No Vaccination</div>
+      <div class="tab" data-scenario="random">2 · Single Vaccination</div>
+      <div class="tab" data-scenario="hub">3 · Hub Vaccination</div>
+      <div class="tab" data-scenario="bestpair">4 · Best Pair</div>
+    </div>
+
+    <!-- Vaccinate picker (shown for scenario 2) -->
+    <div id="vacc-picker"></div>
+
+    <!-- Pair picker (shown for scenario 4) -->
+    <div id="pair-picker">
+      <span class="picker-label">Select up to 2 people to vaccinate (default: best pair):</span>
+    </div>
+
+    <!-- SVG graph -->
+    <svg id="graph-svg" viewBox="0 0 700 420"></svg>
+
+    <!-- Play controls -->
+    <div class="controls">
+      <button class="btn btn-primary"   id="btn-play">▶ Play</button>
+      <button class="btn btn-step"      id="btn-step">⏭ Step</button>
+      <button class="btn btn-secondary" id="btn-reset">↺ Reset</button>
+      <span class="speed-label">Speed
+        <input type="range" id="speed-range" min="200" max="2000" value="900" step="100">
+      </span>
+    </div>
+    <!-- Beta row -->
+    <div class="ctrl-row">
+      <span>β spread &nbsp;<input type="range" id="beta-range" min="5" max="100" value="100" step="5">
+        &nbsp;<span id="beta-val">100%</span></span>
+    </div>
+
+    <!-- Contained overlay (best pair only) -->
+    <div id="contained-overlay">
+      <div class="co-rings">
+        <div class="co-ring"></div>
+        <div class="co-ring"></div>
+        <div class="co-ring"></div>
+        <div class="co-icon">&#x2714;</div>
+      </div>
+      <div class="co-title">Outbreak Contained</div>
+      <div class="co-sub">Only Ahmed infected &nbsp;&middot;&nbsp; 7 of 8 people protected</div>
+    </div>
+
+    <!-- Conclusion -->
+    <div id="conclusion"></div>
+
+    <!-- Final conclusion (shown after Best Pair finishes) -->
+    <div id="final-conclusion"></div>
+  </div>
+
+  <!-- Right: sidebar -->
+  <div class="sidebar">
+
+    <div class="card">
+      <h3>Statistics</h3>
+      <div id="stats-list"></div>
+    </div>
+
+    <div class="card">
+      <h3>FIFO Queue</h3>
+      <div class="queue-dir-row">
+        <span>&#x2190; DEQUEUE &nbsp;(front)</span>
+        <span>(back)&nbsp; ENQUEUE &#x2192;</span>
+      </div>
+      <div class="queue-track" id="q-chips"></div>
+      <div class="q-fb"        id="q-fb"    style="display:none"><span>FRONT</span><span>BACK</span></div>
+      <div class="q-sep"       id="q-sep"   style="display:none"></div>
+      <div class="q-dq-label"  id="q-dq-lb" style="display:none">Last dequeued:</div>
+      <div class="queue-track" id="q-dq-chips"></div>
+      <div class="q-idle"      id="q-idle">Waiting to start&hellip;</div>
+    </div>
+
+    <div class="card">
+      <h3>Legend</h3>
+      <div class="legend-item"><div class="legend-node" style="background:#4d9375"></div> Susceptible (S)</div>
+      <div class="legend-item"><div class="legend-node" style="background:#f85149"></div> Infected (I)</div>
+      <div class="legend-item"><div class="legend-node" style="background:#9c5bda"></div> Vaccinated (V)</div>
+    </div>
+
+    <!-- Pair rankings (shown only for scenario 3) -->
+    <div class="card" id="pair-results-card" style="display:none;">
+      <h3>All Pair Rankings</h3>
+      <div id="pair-results-list" style="max-height:220px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#30363d transparent;"></div>
+    </div>
+
+    <div class="card">
+      <h3>Wave Log</h3>
+      <div id="wave-log"><span style="color:#484f58;font-size:0.8rem">Press Play to start…</span></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ─── Data ────────────────────────────────────────────────────────────────────
+
+const PEOPLE = ["Ahmed","Bader","Saad","Omar","Faisal","Tariq","Majed","Khalid"];
+
+const EDGES_LIST = [
+  ["Ahmed","Bader"], ["Ahmed","Faisal"],
+  ["Bader","Saad"],  ["Bader","Omar"],
+  ["Saad","Omar"],   ["Saad","Tariq"],
+  ["Omar","Faisal"], ["Omar","Majed"],
+  ["Faisal","Majed"],
+  ["Tariq","Khalid"],["Majed","Khalid"],
+];
+
+// Node positions inside viewBox 700×420
+const POSITIONS = {
+  Ahmed:  { x: 100, y: 190 },
+  Bader:  { x: 265, y:  95 },
+  Saad:   { x: 440, y:  95 },
+  Omar:   { x: 320, y: 265 },
+  Faisal: { x: 148, y: 340 },
+  Tariq:  { x: 590, y: 165 },
+  Majed:  { x: 470, y: 340 },
+  Khalid: { x: 600, y: 330 },
+};
+
+const STATE_COLOR = {
+  S: "#4d9375",
+  I: "#f85149",
+  V: "#9c5bda",
+};
+
+const WAVE_COLOR = [
+  "#f85149","#ff8a4a","#ffc14a","#e3f248","#70e000","#00d4aa","#4ab9ff","#bf8bff"
+];
+
+// ─── State ───────────────────────────────────────────────────────────────────
+
+let nodeState      = {};      // name -> S/I/R/V
+let waves          = [];      // computed BFS waves
+let waveIndex      = 0;       // next wave to display
+let playing        = false;
+let playTimer      = null;
+let scenario       = "none";  // "none" | "random" | "hub" | "bestpair"
+let vaccinatedPair = [];      // up to 2 people for scenario 4
+
+// Single vaccination (scenario 2)
+let vaccinatedPerson = null;
+
+// FIFO queue state
+let queueContents = [];
+let lastDequeued  = [];
+
+// Infection probability (β slider)
+const patientZero = "Ahmed";
+let beta          = 1.0;
+
+// ─── Graph build ─────────────────────────────────────────────────────────────
+
+const adj = {};
+PEOPLE.forEach(p => adj[p] = []);
+EDGES_LIST.forEach(([u,v]) => { adj[u].push(v); adj[v].push(u); });
+
+function degree(p) { return adj[p].length; }
+
+// ─── BFS logic ───────────────────────────────────────────────────────────────
+
+// vaccinatedList: array of names (can be empty)
+// pz: patient zero name (default "Ahmed")
+// bt: infection probability 0-1 (default 1.0 = deterministic)
+function computeWaves(vaccinatedList, pz = "Ahmed", bt = 1.0) {
+  const state = {};
+  PEOPLE.forEach(p => state[p] = "S");
+  vaccinatedList.forEach(v => { if (v) state[v] = "V"; });
+
+  if (state[pz] === "V") return [];
+
+  state[pz] = "I";
+  const result     = [[pz]];
+  let currentWave  = [pz];
+
+  while (currentWave.length > 0) {
+    // Collect susceptible neighbours; each infected→neighbour pair flips independently
+    const toInfect = new Set();
+    for (const person of currentWave) {
+      for (const nb of adj[person]) {
+        if (state[nb] === "S" && Math.random() < bt) toInfect.add(nb);
+      }
+    }
+    const nextWave = [...toInfect];
+    nextWave.forEach(p => state[p] = "I");
+    currentWave = nextWave;
+    if (nextWave.length) result.push(nextWave);
+  }
+  return result;
+}
+
+
+// Pre-compute all C(7,2)=21 pairs (excluding Ahmed who is patient zero)
+function computeAllPairs() {
+  const candidates = PEOPLE.filter(p => p !== "Ahmed");
+  const results = [];
+  for (let i = 0; i < candidates.length; i++) {
+    for (let j = i + 1; j < candidates.length; j++) {
+      const p1 = candidates[i], p2 = candidates[j];
+      const w = computeWaves([p1, p2]);
+      const infected  = w.flat().length;
+      const protected_ = 8 - infected;
+      results.push({ p1, p2, infected, protected: protected_ });
+    }
+  }
+  results.sort((a, b) => a.infected - b.infected || a.p1.localeCompare(b.p1));
+  return results;
+}
+
+function renderPairResults(selectedP1, selectedP2) {
+  const allPairs = computeAllPairs();
+  const best = allPairs[0];
+  const listEl = document.getElementById("pair-results-list");
+
+  const rows = allPairs.map(r => {
+    const isBest = r.p1 === best.p1 && r.p2 === best.p2;
+    const isSel  = r.p1 === selectedP1 && r.p2 === selectedP2;
+    const rowClass = isBest ? "best-row" : "";
+    const badge = isBest ? '<span class="badge">BEST</span>' : "";
+    const style = isSel && !isBest ? 'style="background:#1f2d42;"' : "";
+    return `<tr class="${rowClass}" ${style} data-p1="${r.p1}" data-p2="${r.p2}">
+      <td>${r.p1}${badge}</td><td>${r.p2}</td>
+      <td>${r.infected}</td><td>${r.protected}</td>
+    </tr>`;
+  }).join("");
+
+  listEl.innerHTML = `<table class="pair-table">
+    <thead><tr><th>Person 1</th><th>Person 2</th><th>Infected</th><th>Safe</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table>`;
+
+  // Click a row to simulate that pair
+  listEl.querySelectorAll("tr[data-p1]").forEach(row => {
+    row.addEventListener("click", () => {
+      vaccinatedPair = [row.dataset.p1, row.dataset.p2];
+      renderPairPicker();
+      renderPairResults(vaccinatedPair[0], vaccinatedPair[1]);
+      initSim();
+      resetPlayState();
+    });
+  });
+}
+
+// ─── SVG rendering ───────────────────────────────────────────────────────────
+
+const svg = document.getElementById("graph-svg");
+
+function svgEl(tag, attrs) {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k,v] of Object.entries(attrs)) el.setAttribute(k, v);
+  return el;
+}
+
+// Edge elements keyed by "A-B"
+const edgeEls  = {};
+// Node circle + pulse ring
+const nodeEls  = {};
+// Node label
+const labelEls = {};
+
+function buildSVG() {
+  svg.innerHTML = "";
+
+  // Defs (gradients, markers)
+  const defs = svgEl("defs", {});
+  svg.appendChild(defs);
+
+  // Edges
+  const edgeGroup = svgEl("g", {});
+  svg.appendChild(edgeGroup);
+
+  EDGES_LIST.forEach(([u,v]) => {
+    const key  = u + "-" + v;
+    const line = svgEl("line", {
+      x1: POSITIONS[u].x, y1: POSITIONS[u].y,
+      x2: POSITIONS[v].x, y2: POSITIONS[v].y,
+      class: "edge-line",
+    });
+    edgeGroup.appendChild(line);
+    edgeEls[key] = line;
+  });
+
+  // Nodes
+  const nodeGroup = svgEl("g", {});
+  svg.appendChild(nodeGroup);
+
+  PEOPLE.forEach(name => {
+    const g = svgEl("g", {});
+    const {x,y} = POSITIONS[name];
+
+    // Pulse ring (hidden by default)
+    const ring = svgEl("circle", {
+      cx: x, cy: y, r: 24,
+      fill: "none", stroke: "#f85149", "stroke-width": "2", opacity: "0",
+    });
+
+    // Main background circle (person avatar base)
+    const circle = svgEl("circle", {
+      cx: x, cy: y, r: 24,
+      fill: STATE_COLOR["S"], class: "node-circle",
+      stroke: "#0d1117", "stroke-width": "2.5",
+    });
+
+    // Person head
+    const head = svgEl("circle", {
+      cx: x, cy: y - 9, r: 7,
+      fill: "white", opacity: "0.88",
+    });
+
+    // Person shoulders (arc path)
+    const shoulders = svgEl("path", {
+      d: `M ${x-13},${y+10} C ${x-13},${y-1} ${x+13},${y-1} ${x+13},${y+10} Z`,
+      fill: "white", opacity: "0.88",
+    });
+
+    // Degree badge bg
+    const badge = svgEl("circle", { cx: x+18, cy: y-18, r: 9, fill: "#0d1117", "stroke-width":0 });
+
+    // Degree badge text
+    const degText = svgEl("text", {
+      x: x+18, y: y-18, "font-size": "9", "font-weight": "700",
+      fill: "#8b949e", "text-anchor": "middle", "dominant-baseline": "central",
+    });
+    degText.textContent = degree(name);
+
+    // Name label below node
+    const label = svgEl("text", { x, y: y + 40, class: "node-name" });
+    label.textContent = name;
+
+    g.appendChild(ring);
+    g.appendChild(circle);
+    g.appendChild(head);
+    g.appendChild(shoulders);
+    g.appendChild(badge);
+    g.appendChild(degText);
+    g.appendChild(label);
+    nodeGroup.appendChild(g);
+
+    nodeEls[name]  = { circle, ring, badge, degText };
+    labelEls[name] = label;
+  });
+}
+
+buildSVG();
+
+// ─── State → visual update ───────────────────────────────────────────────────
+
+function applyStateToSVG() {
+  PEOPLE.forEach(name => {
+    const st = nodeState[name] || "S";
+    const { circle, ring } = nodeEls[name];
+    circle.setAttribute("fill", STATE_COLOR[st]);
+
+    // Pulse ring when infected
+    if (st === "I") {
+      ring.setAttribute("opacity","1");
+      ring.setAttribute("stroke", "#f85149");
+      startPulse(name);
+    } else {
+      ring.setAttribute("opacity","0");
+      stopPulse(name);
+    }
+
+    // Scale up infected nodes slightly
+    const {x,y} = POSITIONS[name];
+    circle.setAttribute("r", st === "I" ? "25" : "22");
+    labelEls[name].setAttribute("font-size", st === "I" ? "12" : "11");
+  });
+
+  // Edge highlight — active if both endpoints I
+  EDGES_LIST.forEach(([u,v]) => {
+    const key  = u + "-" + v;
+    const line = edgeEls[key];
+    const both = nodeState[u] === "I" && nodeState[v] === "I";
+    line.classList.toggle("active", both);
+  });
+}
+
+// Simple CSS-driven pulse per node
+const pulseTimers = {};
+function startPulse(name) {
+  if (pulseTimers[name]) return;
+  const { ring } = nodeEls[name];
+  let growing = true;
+  let r = 24;
+  pulseTimers[name] = setInterval(() => {
+    r = growing ? r + 0.7 : r - 0.7;
+    if (r >= 38) growing = false;
+    if (r <= 24) growing = true;
+    ring.setAttribute("r", r);
+    ring.setAttribute("opacity", (38 - r) / 14 * 0.8);
+  }, 30);
+}
+function stopPulse(name) {
+  clearInterval(pulseTimers[name]);
+  delete pulseTimers[name];
+  nodeEls[name].ring.setAttribute("r","24");
+  nodeEls[name].ring.setAttribute("opacity","0");
+}
+
+// ─── Stats panel ─────────────────────────────────────────────────────────────
+
+function updateStats() {
+  const counts = { S:0, I:0, V:0 };
+  PEOPLE.forEach(p => counts[nodeState[p] || "S"]++);
+  const total = PEOPLE.length;
+
+  const html = Object.entries({ S:"Susceptible",I:"Infected",V:"Vaccinated" })
+    .map(([k,label]) => {
+      const n = counts[k];
+      const pct = (n / total * 100).toFixed(0);
+      return `
+        <div class="stat-row">
+          <div class="stat-dot" style="background:${STATE_COLOR[k]}"></div>
+          <span class="stat-label">${label}</span>
+          <span class="stat-count" style="color:${STATE_COLOR[k]}">${n}</span>
+        </div>
+        <div class="stat-bar-bg">
+          <div class="stat-bar" style="width:${pct}%;background:${STATE_COLOR[k]}"></div>
+        </div>`;
+    }).join("");
+  document.getElementById("stats-list").innerHTML = html;
+
+}
+
+// ─── Wave log ────────────────────────────────────────────────────────────────
+
+const waveLogEl = document.getElementById("wave-log");
+
+function appendWaveLog(wIdx, names) {
+  const color = WAVE_COLOR[Math.min(wIdx, WAVE_COLOR.length-1)];
+  const div   = document.createElement("div");
+  div.className = "wave-entry";
+  div.style.borderColor     = color;
+  div.style.background      = color + "18";
+  div.innerHTML = `<span class="wave-num">Wave ${wIdx}</span>: ${names.join(", ")}`;
+  waveLogEl.appendChild(div);
+  waveLogEl.scrollTop = waveLogEl.scrollHeight;
+}
+
+function clearWaveLog() {
+  waveLogEl.innerHTML = '<span style="color:#484f58;font-size:0.8rem">Simulation running…</span>';
+}
+
+// ─── FIFO Queue display ───────────────────────────────────────────────────────
+
+function updateQueueDisplay() {
+  const chipsEl  = document.getElementById("q-chips");
+  const dqEl     = document.getElementById("q-dq-chips");
+  const fbEl     = document.getElementById("q-fb");
+  const sepEl    = document.getElementById("q-sep");
+  const lblEl    = document.getElementById("q-dq-lb");
+  const idleEl   = document.getElementById("q-idle");
+
+  // Main queue chips
+  if (queueContents.length > 0) {
+    chipsEl.innerHTML = queueContents.map(name => {
+      const bg = STATE_COLOR[nodeState[name] || "S"];
+      return `<span class="q-chip" style="background:${bg}">${name}</span>`;
+    }).join("");
+    fbEl.style.display  = "flex";
+    idleEl.style.display = "none";
+  } else {
+    chipsEl.innerHTML    = "";
+    fbEl.style.display   = "none";
+    idleEl.style.display = "block";
+    idleEl.textContent   = queueContents.length === 0 && lastDequeued.length > 0
+                           ? "Queue empty — simulation done" : "Waiting to start\u2026";
+  }
+
+  // Last dequeued chips
+  if (lastDequeued.length > 0) {
+    sepEl.style.display = lblEl.style.display = "block";
+    dqEl.innerHTML = lastDequeued.map(name =>
+      `<span class="q-chip-done" style="background:${STATE_COLOR[nodeState[name]] || STATE_COLOR["I"]}">${name}</span>`
+    ).join("");
+  } else {
+    sepEl.style.display = lblEl.style.display = "none";
+    dqEl.innerHTML = "";
+  }
+}
+
+// ─── Simulation init ─────────────────────────────────────────────────────────
+
+function initSim() {
+  stopPlay();
+  waveIndex = 0;
+
+  nodeState = {};
+  PEOPLE.forEach(p => nodeState[p] = "S");
+
+  let vacList = [];
+  if (scenario === "random" && vaccinatedPerson) {
+    vacList = [vaccinatedPerson];
+    nodeState[vaccinatedPerson] = "V";
+  } else if (scenario === "hub") {
+    vacList = ["Omar"];
+    nodeState["Omar"] = "V";
+  } else if (scenario === "bestpair") {
+    vacList = vaccinatedPair.filter(Boolean);
+    vacList.forEach(v => nodeState[v] = "V");
+  }
+
+  waves = computeWaves(vacList, patientZero, beta);
+  clearWaveLog();
+  document.getElementById("conclusion").style.display = "none";
+  document.getElementById("final-conclusion").style.display = "none";
+  const ov = document.getElementById("contained-overlay");
+  ov.style.display = "none"; ov.classList.remove("hiding");
+  queueContents = waves.length > 0 ? [...waves[0]] : [];
+  lastDequeued  = [];
+  applyStateToSVG();
+  updateStats();
+  updateQueueDisplay();
+  btnPlay.disabled = waves.length === 0;
+  btnStep.disabled = waves.length === 0;
+}
+
+// ─── Stepping ────────────────────────────────────────────────────────────────
+
+function stepForward() {
+  if (waveIndex >= waves.length) {
+    finishSim();
+    return;
+  }
+
+  const wave = waves[waveIndex];
+
+  // Current wave → Infected
+  wave.forEach(name => nodeState[name] = "I");
+
+  appendWaveLog(waveIndex, wave);
+  applyStateToSVG();
+  updateStats();
+  waveIndex++;
+
+  // Update FIFO queue: current wave was dequeued, next wave is now in queue
+  lastDequeued  = [...wave];
+  queueContents = waveIndex < waves.length ? [...waves[waveIndex]] : [];
+  updateQueueDisplay();
+
+  if (waveIndex >= waves.length) {
+    finishSim();
+  }
+}
+
+function finishSim() {
+  stopPlay();
+  btnPlay.disabled = true;
+  btnStep.disabled = true;
+
+  const infected = PEOPLE.filter(p => nodeState[p] === "I").length;
+  const safe     = PEOPLE.filter(p => nodeState[p] === "S").length;
+
+  const el = document.getElementById("conclusion");
+  el.style.display = "block";
+
+  let msg = "";
+  if (scenario === "hub") {
+    msg = `Hub (Omar, 4 edges): <strong>${infected} infected</strong>, ${safe} safe. ` +
+          `Omar vaccination only saves himself — the virus finds other paths around him.`;
+  } else if (scenario === "random" && vaccinatedPerson) {
+    msg = `Vaccinating <strong>${vaccinatedPerson}</strong>: ${infected} infected, ${safe} safe. ` +
+          `No single vaccination fully stops the outbreak.`;
+  } else if (scenario === "bestpair" && vaccinatedPair.length >= 1) {
+    const label = vaccinatedPair.filter(Boolean).join(" + ");
+    if (infected <= 1) {
+      msg = `Vaccinating <strong>${label}</strong>: only Ahmed infected. ` +
+            `Outbreak dies at wave 0 — 7 of 8 people protected!`;
+    } else {
+      msg = `Vaccinating <strong>${label}</strong>: ${infected} infected, ${safe} safe.`;
+    }
+  } else {
+    msg = `No vaccination: <strong>${infected} people infected</strong> across ${waves.length} waves.`;
+  }
+  el.innerHTML = "&#x2713; " + msg;
+
+  // Contained animation + final conclusion only when outbreak is fully stopped
+  if (scenario === "bestpair" && infected <= 1) {
+    showContainedAnimation();
+  }
+
+  if (scenario === "bestpair" && infected <= 1) {
+    const fc = document.getElementById("final-conclusion");
+    fc.style.display = "block";
+    fc.innerHTML = `
+      <div class="fc-title">Final Conclusion</div>
+      <ol>
+        <li>One vaccination alone <strong>never stops</strong> the outbreak.</li>
+        <li>Vaccinating <strong>Omar</strong> (hub, 4 edges) only saves 1 person — himself. The virus finds other paths around him.</li>
+        <li>Best strategy: vaccinate <strong>Bader + Faisal</strong> (Ahmed's only 2 direct friends) — the virus dies at wave 0, only Ahmed ends up infected, and <strong>7 of 8 are protected</strong>.</li>
+        <li>Knowing the <strong>contact structure</strong> is more powerful than just targeting the most connected person.</li>
+      </ol>`;
+  }
+}
+
+function resetPlayState() {
+  waveLogEl.innerHTML = '<span style="color:#484f58;font-size:0.8rem">Press Play to start…</span>';
+  btnPlay.disabled = false;
+  btnStep.disabled = false;
+}
+
+// ─── Play / pause ─────────────────────────────────────────────────────────────
+
+const btnPlay  = document.getElementById("btn-play");
+const btnStep  = document.getElementById("btn-step");
+const btnReset = document.getElementById("btn-reset");
+
+function speed() { return parseInt(document.getElementById("speed-range").value); }
+
+function startPlay() {
+  playing = true;
+  btnPlay.textContent = "⏸ Pause";
+  btnPlay.className = "btn btn-danger";
+  function tick() {
+    if (!playing) return;
+    stepForward();
+    if (playing) playTimer = setTimeout(tick, speed());
+  }
+  tick();
+}
+
+function stopPlay() {
+  playing = false;
+  clearTimeout(playTimer);
+  btnPlay.textContent = "▶ Play";
+  btnPlay.className = "btn btn-primary";
+}
+
+btnPlay.addEventListener("click", () => {
+  if (playing) stopPlay();
+  else startPlay();
+});
+
+btnStep.addEventListener("click", () => {
+  stopPlay();
+  stepForward();
+});
+
+btnReset.addEventListener("click", () => {
+  waveIndex = 0;
+  initSim();
+  resetPlayState();
+  if (scenario === "bestpair") renderPairResults(vaccinatedPair[0], vaccinatedPair[1]);
+});
+
+// ─── Scenario tabs ────────────────────────────────────────────────────────────
+
+const tabs = document.querySelectorAll(".tab");
+
+tabs.forEach(tab => {
+  tab.addEventListener("click", () => {
+    tabs.forEach(t => t.classList.remove("active"));
+    tab.classList.add("active");
+    scenario = tab.dataset.scenario;
+
+    const pairPicker = document.getElementById("pair-picker");
+    const pairCard   = document.getElementById("pair-results-card");
+
+    document.getElementById("vacc-picker").style.display = "none";
+    pairPicker.style.display = "none";
+    pairCard.style.display   = "none";
+
+    if (scenario === "random") {
+      vaccinatedPerson = null;
+      document.getElementById("vacc-picker").style.display = "flex";
+      renderVaccPicker();
+    } else {
+      document.getElementById("vacc-picker").style.display = "none";
+    }
+
+    if (scenario === "bestpair") {
+      // Default to the best pair on first load
+      if (vaccinatedPair.length === 0) {
+        const allPairs = computeAllPairs();
+        vaccinatedPair = [allPairs[0].p1, allPairs[0].p2];
+      }
+      pairPicker.style.display = "flex";
+      pairCard.style.display   = "block";
+      renderPairPicker();
+      renderPairResults(vaccinatedPair[0], vaccinatedPair[1]);
+    }
+
+    initSim();
+    resetPlayState();
+  });
+});
+
+
+function renderVaccPicker() {
+  const picker = document.getElementById("vacc-picker");
+  const candidates = PEOPLE.filter(p => p !== patientZero);
+  picker.innerHTML = candidates.map(name =>
+    `<button class="vacc-btn${name === vaccinatedPerson ? " selected" : ""}"
+             data-person="${name}">${name}</button>`
+  ).join("");
+  picker.querySelectorAll(".vacc-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      vaccinatedPerson = btn.dataset.person;
+      picker.querySelectorAll(".vacc-btn").forEach(b => b.classList.remove("selected"));
+      btn.classList.add("selected");
+      initSim();
+      resetPlayState();
+    });
+  });
+}
+
+function renderPairPicker() {
+  const picker = document.getElementById("pair-picker");
+  const candidates = PEOPLE.filter(p => p !== "Ahmed");
+  const btnHTML = candidates.map(name => {
+    const sel = vaccinatedPair.includes(name) ? " selected" : "";
+    return `<button class="vacc-btn${sel}" data-person="${name}">${name}</button>`;
+  }).join("");
+  // Preserve the static label span, replace only buttons
+  const existingBtns = picker.querySelectorAll(".vacc-btn");
+  existingBtns.forEach(b => b.remove());
+  picker.insertAdjacentHTML("beforeend", btnHTML);
+
+  picker.querySelectorAll(".vacc-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const name = btn.dataset.person;
+      const idx  = vaccinatedPair.indexOf(name);
+      if (idx !== -1) {
+        // Deselect
+        vaccinatedPair.splice(idx, 1);
+      } else if (vaccinatedPair.length < 2) {
+        vaccinatedPair.push(name);
+      } else {
+        // Replace the second selection
+        vaccinatedPair[1] = name;
+      }
+      renderPairPicker();
+      renderPairResults(vaccinatedPair[0], vaccinatedPair[1]);
+      initSim();
+      resetPlayState();
+    });
+  });
+}
+
+// ─── Beta slider ─────────────────────────────────────────────────────────────
+
+const betaRange = document.getElementById("beta-range");
+const betaVal   = document.getElementById("beta-val");
+
+betaRange.addEventListener("input", () => {
+  beta = parseInt(betaRange.value) / 100;
+  betaVal.textContent = betaRange.value + "%";
+  // Re-init sim with new beta (only if not currently playing)
+  if (!playing) {
+    if (scenario === "random") {
+      initSim();
+    } else {
+      initSim();
+      resetPlayState();
+      if (scenario === "bestpair") renderPairResults(vaccinatedPair[0], vaccinatedPair[1]);
+    }
+  }
+  updateStats();
+});
+
+// ─── Contained animation ─────────────────────────────────────────────────────
+
+function showContainedAnimation() {
+  const ov = document.getElementById("contained-overlay");
+  ov.classList.remove("hiding");
+  ov.style.display = "flex";
+  setTimeout(() => {
+    ov.classList.add("hiding");
+    ov.addEventListener("animationend", () => {
+      ov.style.display = "none";
+      ov.classList.remove("hiding");
+    }, { once: true });
+  }, 2800);
+}
+
+// ─── Boot ─────────────────────────────────────────────────────────────────────
+
+initSim();
+updateStats();
+</script>
+</body>
+</html>
